@@ -1,4 +1,4 @@
-+function ($) {
+;(function () {
     "use strict"
 
     window.Broadcast = {
@@ -10,14 +10,34 @@
                 return;
             }
 
+            Broadcast.registerSocketIdHeader()
+
             if (!app.broadcast.pusherUserChannel)
                 return;
 
-            $('[data-control="notification-list"]').on('click', '[data-bs-toggle="dropdown"]', function () {
-                Broadcast.checkNotificationPermission()
+            document.querySelectorAll('[data-control="notification-list"]').forEach(function (container) {
+                container.addEventListener('click', function (event) {
+                    const toggle = event.target.closest('[data-bs-toggle="dropdown"]')
+                    if (toggle && container.contains(toggle)) {
+                        Broadcast.checkNotificationPermission()
+                    }
+                });
             });
 
             Broadcast.user().notification(Broadcast.pushNotification)
+        },
+
+        // Send the Echo socket ID with every ti.request call so ->toOthers() broadcasts
+        // skip the current user (Echo only does this itself for axios, jQuery.ajax and Turbo).
+        registerSocketIdHeader: function () {
+            if (!window.ti || !window.ti.request || !Array.isArray(window.ti.request.headerProviders))
+                return;
+
+            window.ti.request.headerProviders.push(function () {
+                const socketId = window.Echo.socketId()
+
+                return socketId ? {'X-Socket-Id': socketId} : {}
+            })
         },
 
         channel: function (name) {
@@ -77,7 +97,11 @@
         }
     }
 
-    $(document).ready(function () {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+            Broadcast.init();
+        });
+    } else {
         Broadcast.init();
-    });
-}(jQuery);
+    }
+})();
