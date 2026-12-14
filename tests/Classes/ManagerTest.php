@@ -90,6 +90,26 @@ it('registers broadcast settings in application config', function(): void {
         ->and(config('broadcasting.connections.reverb.options.useTLS'))->toBeTrue();
 });
 
+it('applies the ably key to the ably connection', function(): void {
+    $app = Mockery::mock(Application::class);
+    $app->shouldReceive('resolving')->with(BroadcastManager::class, Mockery::on(function($callback): true {
+        $callback();
+
+        return true;
+    }))->once();
+
+    Settings::set([
+        'provider' => 'ably',
+        'ably_key' => 'app.key:secret',
+    ]);
+
+    resolve(Manager::class)->register($app);
+
+    expect(config('broadcasting.default'))->toEqual('ably')
+        ->and(config('broadcasting.connections.ably.key'))->toEqual('app.key:secret')
+        ->and(config('broadcasting.connections.ably.driver'))->toEqual('ably');
+});
+
 it('boots and binds broadcasts if configured', function(): void {
     $app = Mockery::mock(Application::class);
     $app->shouldReceive('providerIsLoaded')->andReturn(false);
