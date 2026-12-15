@@ -143,5 +143,10 @@ class Manager
                 'useTLS' => Settings::get('reverb_scheme') === 'https',
             ],
         ])));
+
+        $ablyConfig = config('broadcasting.connections.ably', ['driver' => 'ably']);
+        config()->set('broadcasting.connections.ably', array_merge($ablyConfig, array_filter([
+            'key' => Settings::get('ably_key'),
+        ])));
     }
 }
