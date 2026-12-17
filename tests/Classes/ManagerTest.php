@@ -114,6 +114,7 @@ it('boots and binds broadcasts if configured', function(): void {
     $app = Mockery::mock(Application::class);
     $app->shouldReceive('providerIsLoaded')->andReturn(false);
     Settings::set([
+        'provider' => 'pusher',
         'secret' => 'secret',
         'app_id' => '123',
         'key' => '123',
