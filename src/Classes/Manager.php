@@ -122,7 +122,8 @@ class Manager
     }
 
     /**
-     * Register the user channels on the current broadcaster.
+     * Register the user channels on the current broadcaster, and let other extensions register
+     * theirs: a rebuilt broadcaster starts without the channels registered on the one before.
      */
     protected function registerChannels(): void
     {
@@ -135,6 +136,8 @@ class Manager
             'main.users.{userId}',
             fn($user, $userId): bool => (int)$user->customer_id === (int)$userId, ['guards' => ['web', 'igniter-customer']],
         );
+
+        Event::dispatch('igniter.broadcast.registerChannels');
     }
 
     public function dispatch($broadcastClass, $params = [])

@@ -48,7 +48,8 @@ it('binds a single broadcast event', function(): void {
 
         return true;
     }))->once();
-    Event::shouldReceive('dispatch')->once();
+    Event::shouldReceive('dispatch')->with('igniter.broadcast.registerChannels')->once();
+    Event::shouldReceive('dispatch')->with(Mockery::type(TestBroadcastEvent::class))->once();
 
     resolve(Manager::class)->bindBroadcast('event1', TestBroadcastEvent::class);
 });
@@ -139,6 +140,7 @@ it('boots and binds broadcasts', function(): void {
 
 it('registers the user channels when applying configured settings', function(): void {
     Settings::set(['provider' => 'pusher', 'app_id' => '123', 'key' => '123', 'secret' => 'secret']);
+    Event::fake(['igniter.broadcast.registerChannels']);
 
     Broadcast::shouldReceive('channel')->with('admin.users.{userId}', Mockery::on(function($callback): true {
         $user = Mockery::mock(User::class)->makePartial();
@@ -154,6 +156,7 @@ it('registers the user channels when applying configured settings', function(): 
     }), ['guards' => ['web', 'igniter-customer']])->once();
 
     expect((new Manager)->applySettings())->toBeTrue();
+    Event::assertDispatchedOnce('igniter.broadcast.registerChannels');
 });
 
 it('does not broadcast if not configured', function(): void {

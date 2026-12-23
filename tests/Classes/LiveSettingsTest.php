@@ -11,6 +11,7 @@ use Igniter\Broadcast\Tests\TestBroadcastEvent;
 use Igniter\System\Facades\Assets;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 
 /**
@@ -53,6 +54,22 @@ it('broadcasts with the settings changed in a later request', function(): void {
         ->and($second->getChannels()->keys()->all())->toContain('admin.users.{userId}', 'main.users.{userId}');
 
     Event::assertDispatchedTimes(TestBroadcastEvent::class, 2);
+});
+
+it('lets other extensions register their channels each time the broadcaster is rebuilt', function(): void {
+    Event::listen('igniter.broadcast.registerChannels', function(): void {
+        Broadcast::channel('author.extension.{id}', fn(): bool => true);
+    });
+
+    foreach (['first-key', 'second-key'] as $key) {
+        configurePusher($key);
+        endRequestAndStartNext();
+        resolve(Manager::class)->applySettings();
+
+        $broadcaster = resolve(BroadcastManager::class)->connection();
+        expect($broadcaster->getPusher()->getSettings()['auth_key'])->toBe($key)
+            ->and($broadcaster->getChannels()->keys()->all())->toContain('author.extension.{id}');
+    }
 });
 
 it('adds the broadcast assets once configured after boot and stops when cleared', function(): void {
