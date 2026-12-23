@@ -9,6 +9,7 @@ use Igniter\Broadcast\Classes\Manager;
 use Igniter\Broadcast\Http\Middleware\EnsureBroadcastingIsConfigured;
 use Igniter\Broadcast\Models\Settings;
 use Igniter\Broadcast\Tests\TestBroadcastEvent;
+use Igniter\Flame\Support\Facades\Igniter;
 use Igniter\Main\Classes\MainController;
 use Igniter\System\Classes\ExtensionManager;
 use Igniter\System\Facades\Assets;
@@ -136,6 +137,15 @@ it('boots and binds broadcasts', function(): void {
     MainController::extend(function(MainController $controller): void {
         $controller->fireEvent('controller.beforeRemap');
     });
+});
+
+it('binds nothing at boot without a database', function(): void {
+    Igniter::shouldReceive('hasDatabase')->once()->andReturnFalse();
+    $app = Mockery::mock(Application::class);
+    $app->shouldNotReceive('providerIsLoaded');
+    Event::shouldReceive('listen')->never();
+
+    resolve(Manager::class)->boot($app);
 });
 
 it('registers the user channels when applying configured settings', function(): void {

@@ -8,6 +8,7 @@ use Igniter\Admin\Classes\AdminController;
 use Igniter\Broadcast\Classes\Manager;
 use Igniter\Broadcast\Models\Settings;
 use Igniter\Broadcast\Tests\TestBroadcastEvent;
+use Igniter\Main\Classes\MainController;
 use Igniter\System\Facades\Assets;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Http\Request;
@@ -95,6 +96,24 @@ it('adds the broadcast assets once configured after boot and stops when cleared'
     (new AdminController)->fireEvent('controller.beforeRemap');
 
     expect($broadcastVars)->toBe($added);
+});
+
+it('adds the broadcast assets to storefront pages only while configured', function(): void {
+    $broadcastVars = 0;
+    Assets::shouldReceive('putJsVars')->andReturnUsing(function(array $vars) use (&$broadcastVars): void {
+        $broadcastVars += array_key_exists('broadcast', $vars) ? 1 : 0;
+    });
+    Assets::shouldReceive('addJs');
+
+    $controller = new MainController;
+    $controller->fireEvent('controller.beforeRemap');
+    expect($broadcastVars)->toBe(0);
+
+    configurePusher('first-key');
+    endRequestAndStartNext();
+
+    $controller->fireEvent('controller.beforeRemap');
+    expect($broadcastVars)->toBeGreaterThan(0);
 });
 
 it('answers the broadcasting auth route only while configured', function(): void {
