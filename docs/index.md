@@ -66,6 +66,16 @@ In this example, the event is broadcast on a private channel named `admin.users.
 
 For more details, refer to [Laravel's Defining Broadcast Events documentation](https://laravel.com/docs/broadcasting#defining-broadcast-events).
 
+### Registering channels
+
+To authorise your own private channels, register them when the `igniter.broadcast.registerChannels` event is fired. The broadcaster is rebuilt when the broadcast settings change, and channels registered at any other time are lost:
+
+```php
+Event::listen('igniter.broadcast.registerChannels', function() {
+    Broadcast::channel('author.extension.{id}', fn($user, $id) => $user->user_id === (int)$id, ['guards' => ['igniter-admin']]);
+});
+```
+
 ### Registering event broadcasts
 
 Once you have defined an event broadcast class, you need to register the event broadcast class to be broadcast when a system event is fired. You can do this by defining a `registerEventBroadcasts` method on your extension class. The method should return an array of system event aliases and their corresponding event broadcast classes:

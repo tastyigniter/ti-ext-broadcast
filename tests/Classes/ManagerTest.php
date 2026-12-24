@@ -6,8 +6,10 @@ namespace Igniter\Broadcast\Tests\Classes;
 
 use Igniter\Admin\Classes\AdminController;
 use Igniter\Broadcast\Classes\Manager;
+use Igniter\Broadcast\Http\Middleware\EnsureBroadcastingIsConfigured;
 use Igniter\Broadcast\Models\Settings;
 use Igniter\Broadcast\Tests\TestBroadcastEvent;
+use Igniter\Flame\Support\Facades\Igniter;
 use Igniter\Main\Classes\MainController;
 use Igniter\System\Classes\ExtensionManager;
 use Igniter\System\Facades\Assets;
@@ -41,12 +43,14 @@ it('binds broadcasts for given events', function(): void {
 });
 
 it('binds a single broadcast event', function(): void {
+    Settings::set(['provider' => 'pusher', 'app_id' => '123', 'key' => '123', 'secret' => 'secret']);
     Event::shouldReceive('listen')->with('event1', Mockery::on(function($callback): true {
         $callback();
 
         return true;
     }))->once();
-    Event::shouldReceive('dispatch')->once();
+    Event::shouldReceive('dispatch')->with('igniter.broadcast.registerChannels')->once();
+    Event::shouldReceive('dispatch')->with(Mockery::type(TestBroadcastEvent::class))->once();
 
     resolve(Manager::class)->bindBroadcast('event1', TestBroadcastEvent::class);
 });
@@ -110,15 +114,9 @@ it('applies the ably key to the ably connection', function(): void {
         ->and(config('broadcasting.connections.ably.driver'))->toEqual('ably');
 });
 
-it('boots and binds broadcasts if configured', function(): void {
+it('boots and binds broadcasts', function(): void {
     $app = Mockery::mock(Application::class);
     $app->shouldReceive('providerIsLoaded')->andReturn(false);
-    Settings::set([
-        'provider' => 'pusher',
-        'secret' => 'secret',
-        'app_id' => '123',
-        'key' => '123',
-    ]);
     $extensionManager = Mockery::mock(ExtensionManager::class);
     $extensionManager->shouldReceive('getRegistrationMethodValues')->with('registerEventBroadcasts')->andReturn([
         [
@@ -127,19 +125,8 @@ it('boots and binds broadcasts if configured', function(): void {
     ])->once();
     app()->instance(ExtensionManager::class, $extensionManager);
 
-    Broadcast::shouldReceive('routes')->once();
-    Broadcast::shouldReceive('channel')->with('admin.users.{userId}', Mockery::on(function($callback): true {
-        $user = Mockery::mock(User::class)->makePartial();
-        $callback($user, 1);
-
-        return true;
-    }), ['guards' => ['web', 'igniter-admin']]);
-    Broadcast::shouldReceive('channel')->with('main.users.{userId}', Mockery::on(function($callback): true {
-        $customer = Mockery::mock(Customer::class)->makePartial();
-        $callback($customer, 1);
-
-        return true;
-    }), ['guards' => ['web', 'igniter-customer']]);
+    Broadcast::shouldReceive('routes')->with(['middleware' => ['web', EnsureBroadcastingIsConfigured::class]])->once();
+    Broadcast::shouldReceive('channel')->never();
 
     resolve(Manager::class)->boot($app);
 
@@ -152,16 +139,51 @@ it('boots and binds broadcasts if configured', function(): void {
     });
 });
 
-it('does not boot if not configured', function(): void {
-    Settings::clearInternalCache();
+it('binds nothing at boot without a database', function(): void {
+    Igniter::shouldReceive('hasDatabase')->once()->andReturnFalse();
     $app = Mockery::mock(Application::class);
-
-    Event::shouldReceive('dispatch');
+    $app->shouldNotReceive('providerIsLoaded');
     Event::shouldReceive('listen')->never();
-    Broadcast::shouldReceive('routes')->never();
-    Broadcast::shouldReceive('channel')->never();
 
     resolve(Manager::class)->boot($app);
+});
+
+it('registers the user channels when applying configured settings', function(): void {
+    Settings::set(['provider' => 'pusher', 'app_id' => '123', 'key' => '123', 'secret' => 'secret']);
+    Event::fake(['igniter.broadcast.registerChannels']);
+
+    Broadcast::shouldReceive('channel')->with('admin.users.{userId}', Mockery::on(function($callback): true {
+        $user = Mockery::mock(User::class)->makePartial();
+        $callback($user, 1);
+
+        return true;
+    }), ['guards' => ['web', 'igniter-admin']])->once();
+    Broadcast::shouldReceive('channel')->with('main.users.{userId}', Mockery::on(function($callback): true {
+        $customer = Mockery::mock(Customer::class)->makePartial();
+        $callback($customer, 1);
+
+        return true;
+    }), ['guards' => ['web', 'igniter-customer']])->once();
+
+    expect((new Manager)->applySettings())->toBeTrue();
+    Event::assertDispatchedOnce('igniter.broadcast.registerChannels');
+});
+
+it('does not broadcast if not configured', function(): void {
+    Settings::clearInternalCache();
+
+    Event::shouldReceive('listen')->with('event1', Mockery::on(function($callback): true {
+        $callback();
+
+        return true;
+    }))->once();
+    Event::shouldReceive('dispatch')->never();
+    Broadcast::shouldReceive('channel')->never();
+
+    $manager = resolve(Manager::class);
+    $manager->bindBroadcast('event1', TestBroadcastEvent::class);
+
+    expect($manager->applySettings())->toBeFalse();
 });
 
 it('dispatches broadcast event', function(): void {
