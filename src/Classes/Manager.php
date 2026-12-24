@@ -16,6 +16,7 @@ use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Broadcasting\BroadcastServiceProvider;
 use Illuminate\Contracts\Broadcasting\Broadcaster as BroadcasterContract;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
@@ -71,6 +72,13 @@ class Manager
         }
 
         $this->bindBroadcasts(Settings::findEventBroadcasts());
+
+        // Notifications broadcast themselves, also in requests that load no page, such as API calls.
+        Event::listen(NotificationSending::class, function(NotificationSending $event): void {
+            if ($event->channel === 'broadcast') {
+                $this->applySettings();
+            }
+        });
 
         if (!$app->providerIsLoaded(BroadcastServiceProvider::class)) {
             Broadcast::routes(['middleware' => ['web', EnsureBroadcastingIsConfigured::class]]);

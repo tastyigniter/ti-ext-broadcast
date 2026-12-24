@@ -10,10 +10,15 @@ use Igniter\Broadcast\Models\Settings;
 use Igniter\Broadcast\Tests\TestBroadcastEvent;
 use Igniter\Main\Classes\MainController;
 use Igniter\System\Facades\Assets;
+use Igniter\User\Models\User;
+use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 
 /**
  * Admins change the broadcast settings while the application runs. Long-running workers
@@ -71,6 +76,46 @@ it('lets other extensions register their channels each time the broadcaster is r
         expect($broadcaster->getPusher()->getSettings()['auth_key'])->toBe($key)
             ->and($broadcaster->getChannels()->keys()->all())->toContain('author.extension.{id}');
     }
+});
+
+it('broadcasts notifications with the settings changed in a later request', function(): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    $notification = new class extends Notification
+    {
+        public function via(object $notifiable): array
+        {
+            return ['broadcast'];
+        }
+
+        public function toArray(object $notifiable): array
+        {
+            return ['message' => 'Assigned to you'];
+        }
+    };
+
+    // The application booted without broadcast settings, and no page is loaded in these requests.
+    foreach (['first-key', 'second-key'] as $key) {
+        configurePusher($key);
+        endRequestAndStartNext();
+
+        $user->notifyNow($notification);
+
+        expect(config('broadcasting.default'))->toBe('pusher')
+            ->and(resolve(BroadcastManager::class)->connection()->getPusher()->getSettings()['auth_key'])->toBe($key);
+    }
+
+    Queue::assertPushed(BroadcastEvent::class, 2);
+});
+
+it('applies the settings only to notifications that are broadcast', function(): void {
+    configurePusher('first-key');
+    endRequestAndStartNext();
+
+    expect(Event::until(new NotificationSending(new User, new Notification, 'database')))->toBeNull()
+        ->and(config('broadcasting.connections.pusher.key'))->not->toBe('first-key')
+        ->and(Event::until(new NotificationSending(new User, new Notification, 'broadcast')))->toBeNull()
+        ->and(config('broadcasting.connections.pusher.key'))->toBe('first-key');
 });
 
 it('adds the broadcast assets once configured after boot and stops when cleared', function(): void {
