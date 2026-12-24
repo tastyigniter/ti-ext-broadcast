@@ -18,7 +18,7 @@
         "ably/ably-php": "~1.0",
         "laravel/reverb": "^1.5",
         "pusher/pusher-php-server": "~7.0",
-        "tastyigniter/core": "^4.0"
+        "tastyigniter/core": "5.x-dev as 5.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.0",
