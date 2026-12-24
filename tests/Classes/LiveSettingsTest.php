@@ -13,18 +13,25 @@ use Igniter\System\Facades\Assets;
 use Igniter\User\Models\User;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Broadcasting\BroadcastManager;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Notifications\Notification;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Mockery;
 
 /**
  * Admins change the broadcast settings while the application runs. Long-running workers
  * such as Octane boot once, so each change has to apply from the next request on.
  */
 beforeEach(function(): void {
+    // Model events are registered once per process, but each test has its own application.
+    Settings::flushEventListeners();
     Settings::clearInternalCache();
 });
 
@@ -107,6 +114,26 @@ it('broadcasts notifications with the settings changed in a later request', func
 
     Queue::assertPushed(BroadcastEvent::class, 2);
 });
+
+it('sends queued broadcasts with the settings changed since the last job', function(string $job, string $expectedKey): void {
+    configurePusher('first-key');
+    resolve(Manager::class)->applySettings();
+    $key = fn(): string => resolve(BroadcastManager::class)->connection()->getPusher()->getSettings()['auth_key'];
+
+    expect($key())->toBe('first-key');
+
+    // Changed by another process, while the worker waits for its next job.
+    $settings = ['provider' => 'pusher', 'app_id' => '123', 'key' => 'second-key', 'secret' => 'secret'];
+    DB::table('extension_settings')->where('item', 'igniter_broadcast_settings')->update(['data' => json_encode($settings)]);
+    app()->forgetScopedInstances();
+
+    Event::dispatch(new JobProcessing('database', Mockery::mock($job, ['payload' => []])));
+
+    expect($key())->toBe($expectedKey);
+})->with([
+    'queued job' => [Job::class, 'second-key'],
+    'sync job' => [SyncJob::class, 'first-key'],
+]);
 
 it('applies the settings only to notifications that are broadcast', function(): void {
     configurePusher('first-key');

@@ -17,6 +17,8 @@ use Illuminate\Broadcasting\BroadcastServiceProvider;
 use Illuminate\Contracts\Broadcasting\Broadcaster as BroadcasterContract;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
@@ -76,6 +78,15 @@ class Manager
         // Notifications broadcast themselves, also in requests that load no page, such as API calls.
         Event::listen(NotificationSending::class, function(NotificationSending $event): void {
             if ($event->channel === 'broadcast') {
+                $this->applySettings();
+            }
+        });
+
+        // Queued broadcasts are sent by a job of their own, in a worker that keeps its broadcaster
+        // between jobs (see the Octane audit, QW-03). A broadcaster not made yet gets the current
+        // settings when it is, and sync jobs run in the request or job that dispatched them.
+        Event::listen(JobProcessing::class, function(JobProcessing $event): void {
+            if (!$event->job instanceof SyncJob && app()->resolved(BroadcastManager::class)) {
                 $this->applySettings();
             }
         });
